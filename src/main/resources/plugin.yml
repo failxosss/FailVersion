@@ -1,8 +1,8 @@
 name: FailVersion
-version: 0.8.0
+version: 0.8.2
 main: cz.failversion.PaperPlugin
 api-version: '1.21'
-loadbefore: [ProtocolLib]
+loadbefore: [ProtocolLib, GrimAC, OldCombatMechanics]
 provides: [ViaVersion, ViaBackwards, ViaRewind]
 commands:
   viaversion:

@@ -18,6 +18,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - run: mvn -B package
       - run: python3 scripts/bundle.py finish
+      - name: Test Paper 1.21.11 and server ping
+        run: python3 scripts/smoke.py
+      - name: Test compatibility with GrimAC
+        run: python3 scripts/smoke.py
+        env:
+          TEST_GRIM: "1"
+      - name: Save server test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FailVersion-test-logs
+          path: target/smoke-*.log
       - uses: actions/upload-artifact@v4
         with:
           name: FailVersion

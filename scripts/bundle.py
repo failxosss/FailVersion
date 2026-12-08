@@ -43,6 +43,22 @@ def merge(inputs, output, final=False):
     with zipfile.ZipFile(output) as z: assert z.testzip() is None
 if __name__=='__main__':
     if len(sys.argv)>1 and sys.argv[1]=='finish':
+        # Bukkit aliases expose this descriptor to PacketEvents. Report the actual embedded Via version.
+        upstream=(LIB/'upstream-plugin.yml').read_text()
+        match=re.search(r'^version:\s*([^\r\n]+)', upstream, re.M)
+        if not match: raise RuntimeError('Missing upstream plugin version')
+        version=match.group(1).split('#',1)[0].strip().strip(chr(34)+chr(39))
+        if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:[A-Za-z0-9.+_-]*)',version): raise RuntimeError('Unexpected upstream version: '+version)
+        jar=ROOT/'target/FailVersion.jar'
+        patched=ROOT/'target/FailVersion-metadata.jar'
+        with zipfile.ZipFile(jar) as src, zipfile.ZipFile(patched,'w',zipfile.ZIP_DEFLATED) as dst:
+            for entry in src.infolist():
+                data=src.read(entry)
+                if entry.filename=='plugin.yml':
+                    data=re.sub(r'^version:.*$',lambda _: 'version: '+chr(39)+version+chr(39),data.decode(),flags=re.M).encode()
+                dst.writestr(entry,data)
+        patched.replace(jar)
+        print('Bukkit compatibility version:',version,'FailVersion release: 0.8.2')
         merge([('FailVersion',ROOT/'target/FailVersion.jar'),('ViaLibraries',LIB/'via-merged.jar')],ROOT/'target/FailVersion-single.jar',True)
         with zipfile.ZipFile(ROOT/'target/FailVersion-single.jar') as z:
             assert all(x in z.namelist() for x in ('plugin.yml','cz/failversion/PaperPlugin.class','com/viaversion/viaversion/ViaVersionPlugin.class','com/viaversion/viabackwards/api/ViaBackwardsPlatform.class','com/viaversion/viarewind/api/ViaRewindPlatform.class'))

@@ -36,6 +36,7 @@ public final class PaperPlugin extends ViaVersionPlugin implements Listener {
  }
  @Override public void onEnable(){
   super.onEnable();
+  getLogger().info("FailVersion release 0.8.2; embedded ViaVersion version: " + getDescription().getVersion());
   core=new Core(new File(getDataFolder(),"settings").toPath(),s->getLogger().info(s));
   try {core.config();}catch(Exception e){throw new IllegalStateException(e);}
   getServer().getPluginManager().registerEvents(this,this);
