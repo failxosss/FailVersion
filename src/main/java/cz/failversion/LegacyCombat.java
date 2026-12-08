@@ -1,52 +1,61 @@
 package cz.failversion;
 
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.world.WorldLoadEvent;
-import java.io.*;
-import java.nio.file.*;
-import java.util.*;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.inventory.EquipmentSlotGroup;
+import java.io.File;
+import java.util.Set;
 
-/** Manages the bundled OCM engine; never layers a second damage listener over it. */
 final class LegacyCombat implements Listener {
  private final PaperPlugin plugin;
- LegacyCombat(PaperPlugin plugin){this.plugin=plugin;}
- void reload(){
-  try {
-   File file=new File(plugin.getDataFolder(),"pvp.yml");
-   if(!file.exists())plugin.saveResource("pvp.yml",false);
-   var settings=new YamlConfiguration();settings.load(file);
-   Path plugins=plugin.getDataFolder().toPath().toAbsolutePath().getParent();
-   var engine=plugin.getServer().getPluginManager().getPlugin("OldCombatMechanics");
-   Path target=plugins.resolve("OldCombatMechanics.jar");
-   Path directory=engine==null?plugins.resolve("OldCombatMechanics"):engine.getDataFolder().toPath();
-   Path config=directory.resolve("config.yml");
-   Files.createDirectories(directory);
-   try(var embedded=plugin.getResource("bundled/OldCombatMechanics.jar")){
-    if(embedded==null)throw new IOException("Missing bundled OCM engine");
-    if(engine==null&&!Files.exists(target))Files.copy(embedded,target);
-   }
-   var defaults=new YamlConfiguration();
-   if(engine!=null){try(var in=engine.getResource("config.yml")){if(in==null)throw new IOException("Missing OCM config");defaults.load(new InputStreamReader(in,java.nio.charset.StandardCharsets.UTF_8));}}
-   else {try(var jar=new java.util.jar.JarFile(target.toFile());var in=jar.getInputStream(jar.getJarEntry("config.yml"))){defaults.load(new InputStreamReader(in,java.nio.charset.StandardCharsets.UTF_8));}}
-   var cfg=new YamlConfiguration();if(Files.exists(config))cfg.load(config.toFile());else cfg=defaults;
-   var modes=defaults.getConfigurationSection("modesets");if(modes==null)throw new IOException("OCM release lacks modesets");
-   Set<String> all=new LinkedHashSet<>(defaults.getStringList("always_enabled_modules"));all.addAll(defaults.getStringList("disabled_modules"));for(String mode:modes.getKeys(false))all.addAll(modes.getStringList(mode));
-   Set<String> old=new LinkedHashSet<>(all);
-   // Crafting and brewing are not PvP and may have global recipe effects.
-   old.removeAll(List.of("disable-crafting","old-brewing-stand","update-checker","chorus-fruit"));
-   Set<String> disabled=new LinkedHashSet<>(all);disabled.removeAll(old);
-   cfg.set("always_enabled_modules",List.of());cfg.set("disabled_modules",new ArrayList<>(disabled));cfg.set("modesets",null);cfg.set("modesets.old",new ArrayList<>(old));cfg.set("modesets.new",List.of());
-   cfg.set("worlds",null);boolean enabled=settings.getBoolean("pvp.legacy-combat",false);var worlds=settings.getStringList("pvp.worlds");boolean allWorlds=enabled&&worlds.contains("*");
-   var worldSection=cfg.createSection("worlds");worldSection.set("__default__",List.of(allWorlds?"old":"new"));
-   if(enabled&&!allWorlds)for(String w:worlds){if(w.equals("__default__"))throw new IOException("Reserved world name");worldSection.set(w,List.of("old"));}
-   cfg.set("mode-permissions.enabled",false);cfg.set("attack-frequency.playerDelay",20);cfg.set("attack-frequency.mobDelay",20);cfg.set("disable-attack-cooldown.held-item-attack-speeds",null);cfg.set("old-player-regen.interval",4000);cfg.set("old-player-regen.exhaustion",3);
-   if(Files.exists(config)&&!Files.exists(directory.resolve("config.before-failversion.yml")))Files.copy(config,directory.resolve("config.before-failversion.yml"));
-   cfg.save(config.toFile());
-   if(engine!=null&&engine.isEnabled()){if(!plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(),"ocm reload"))throw new IOException("OCM reload command failed");}
-   else plugin.getLogger().warning(plugin.msg("restart"));
-  }catch(Exception e){throw new IllegalStateException(plugin.msg("combat.error"),e);}
+ private final NamespacedKey key;
+ private final Attribute speed;
+ private boolean enabled;
+ private Set<String> worlds = Set.of();
+ LegacyCombat(PaperPlugin plugin) {
+  this.plugin=plugin;
+  key=new NamespacedKey(plugin,"legacy_attack_speed");
+  Attribute a=Registry.ATTRIBUTE.get(NamespacedKey.minecraft("attack_speed"));
+  if(a==null)a=Registry.ATTRIBUTE.get(NamespacedKey.minecraft("generic.attack_speed"));
+  speed=a;
  }
- void stop(){}
+ void reload() {
+  File file=new File(plugin.getDataFolder(),"pvp.yml");
+  if(!file.exists())plugin.saveResource("pvp.yml",false);
+  var config=new YamlConfiguration();
+  try {config.load(file);} catch(Exception e){throw new IllegalArgumentException("Invalid pvp.yml",e);}
+  enabled=config.getBoolean("pvp.legacy-combat",false);
+  worlds=Set.copyOf(config.getStringList("pvp.worlds"));
+  for(Player p:plugin.getServer().getOnlinePlayers())apply(p);
+ }
+ void apply(Player p) {
+  if(speed==null)return;
+  AttributeInstance a=p.getAttribute(speed);
+  if(a==null)return;
+  boolean active=enabled && (worlds.contains("*") || worlds.contains(p.getWorld().getName()));
+  boolean present=a.getModifiers().stream().anyMatch(m->m.getKey().equals(key));
+  if(active && !present)a.addModifier(new AttributeModifier(key,1020,AttributeModifier.Operation.ADD_NUMBER,EquipmentSlotGroup.ANY));
+  if(!active && present)clear(p);
+ }
+ void clear(Player p) {
+  if(speed==null)return;
+  AttributeInstance a=p.getAttribute(speed);
+  if(a!=null)for(var m:a.getModifiers())if(m.getKey().equals(key))a.removeModifier(m);
+ }
+ void stop(){for(Player p:plugin.getServer().getOnlinePlayers())clear(p);}
+ @EventHandler public void join(PlayerJoinEvent e){apply(e.getPlayer());}
+ @EventHandler public void world(PlayerChangedWorldEvent e){apply(e.getPlayer());}
+ @EventHandler public void quit(PlayerQuitEvent e){clear(e.getPlayer());}
+ @EventHandler public void respawn(PlayerRespawnEvent e){plugin.getServer().getScheduler().runTask(plugin,()->{if(e.getPlayer().isOnline())apply(e.getPlayer());});}
 }

@@ -1,14 +1,20 @@
 name: FailVersion
-version: 0.7.1
+version: 0.8.0
 main: cz.failversion.PaperPlugin
 api-version: '1.21'
-softdepend: [ViaVersion, ViaBackwards, ViaRewind, OldCombatMechanics]
-
+loadbefore: [ProtocolLib]
+provides: [ViaVersion, ViaBackwards, ViaRewind]
 commands:
+  viaversion:
+    permission: viaversion.command
+    aliases: [viaver, vvbukkit]
   failversion:
-    description: Reload PvP configuration
-    usage: /failversion reload
+    description: Reload FailVersion configuration
     permission: failversion.admin
 permissions:
   failversion.admin:
+    default: op
+  viaversion.command:
+    default: op
+  viaversion.admin:
     default: op

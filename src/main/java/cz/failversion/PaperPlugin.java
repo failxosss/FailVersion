@@ -1,10 +1,58 @@
 package cz.failversion;
-import org.bukkit.plugin.java.JavaPlugin;import org.bukkit.event.*;import org.bukkit.event.player.PlayerLoginEvent;
-public final class PaperPlugin extends JavaPlugin implements Listener {
- String msg(String key,Object... args){return core.msg(key,args);}
- private Core core; private LegacyCombat combat;
- public void onEnable(){core=new Core(getDataFolder().toPath(),s->getLogger().info(s));try{core.config();core.installBundled();}catch(Exception e){getLogger().warning(e.toString());}getServer().getPluginManager().registerEvents(this,this);combat=new LegacyCombat(this);combat.reload();getServer().getPluginManager().registerEvents(combat,this);getServer().getScheduler().runTaskTimerAsynchronously(this,core::update,20,18000);}
- @Override public void onDisable(){if(combat!=null)combat.stop();}
- @Override public boolean onCommand(org.bukkit.command.CommandSender sender,org.bukkit.command.Command command,String label,String[] args){if(args.length==1 && args[0].equalsIgnoreCase("reload")){try{core.config();combat.reload();sender.sendMessage(msg("reload.ok"));}catch(Exception e){sender.sendMessage(msg("reload.error",e.getMessage()));}return true;}sender.sendMessage(msg("usage"));return true;}
- @EventHandler public void login(PlayerLoginEvent e){try{var via=getServer().getPluginManager().getPlugin("ViaVersion");if(via==null)return;ClassLoader cl=via.getClass().getClassLoader();Class<?> c=cl.loadClass("com.viaversion.viaversion.api.Via");Object api=c.getMethod("getAPI").invoke(null);Class<?> apiType=cl.loadClass("com.viaversion.viaversion.api.ViaAPI");Object v=apiType.getMethod("getPlayerProtocolVersion",java.util.UUID.class).invoke(api,e.getPlayer().getUniqueId());String name=(String)v.getClass().getMethod("getName").invoke(v);if(!core.allowed(name))e.disallow(PlayerLoginEvent.Result.KICK_OTHER,msg("blocked"));}catch(Exception ex){getLogger().warning(msg("check.error",ex));}}
+
+import com.viaversion.viaversion.ViaVersionPlugin;
+import com.viaversion.viaversion.api.Via;
+import com.viaversion.viabackwards.api.ViaBackwardsPlatform;
+import com.viaversion.viarewind.api.ViaRewindPlatform;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.event.*;
+import org.bukkit.event.player.PlayerLoginEvent;
+import java.io.File;
+import java.util.logging.Logger;
+
+public final class PaperPlugin extends ViaVersionPlugin implements Listener {
+ private Core core;
+ private LegacyCombat combat;
+ private ViaBackwardsPlatform backwards;
+ private ViaRewindPlatform rewind;
+ private boolean addonsReady;
+ public PaperPlugin() {
+  super();
+  backwards = new ViaBackwardsPlatform() {
+   public Logger getLogger(){return PaperPlugin.this.getLogger();}
+   public File getDataFolder(){return new File(PaperPlugin.this.getDataFolder(),"viabackwards");}
+   public void disable(){throw new IllegalStateException("Embedded ViaBackwards incompatible with ViaVersion");}
+  };
+  rewind = new ViaRewindPlatform() {
+   public Logger getLogger(){return PaperPlugin.this.getLogger();}
+   public File getDataFolder(){return new File(PaperPlugin.this.getDataFolder(),"viarewind");}
+  };
+  Via.getManager().addEnableListener(()->{
+   backwards.init(new File(backwards.getDataFolder(),"config.yml"));
+   rewind.init(new File(rewind.getDataFolder(),"config.yml"));
+   addonsReady=true;
+  });
+ }
+ @Override public void onEnable(){
+  super.onEnable();
+  core=new Core(new File(getDataFolder(),"settings").toPath(),s->getLogger().info(s));
+  try {core.config();}catch(Exception e){throw new IllegalStateException(e);}
+  getServer().getPluginManager().registerEvents(this,this);
+  combat=new LegacyCombat(this);combat.reload();getServer().getPluginManager().registerEvents(combat,this);
+  Runnable enableAddons=()->{
+   if(!addonsReady){getLogger().severe("Embedded protocol add-ons did not initialize");return;}
+   backwards.enable();
+   Via.getManager().getProviders().use(com.viaversion.viarewind.protocol.v1_9to1_8.provider.InventoryProvider.class,new com.viaversion.viarewind.provider.BukkitInventoryProvider());
+   getLogger().info("Embedded ViaVersion, ViaBackwards and ViaRewind initialized.");
+  };
+  if(Via.getManager().getInjector().lateProtocolVersionSetting())getServer().getScheduler().runTask(this,enableAddons);else enableAddons.run();
+ }
+ @Override public void onDisable(){try{if(combat!=null)combat.stop();}finally{super.onDisable();}}
+ @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args){
+  if(!command.getName().equalsIgnoreCase("failversion"))return super.onCommand(sender,command,label,args);
+  if(args.length==1 && args[0].equalsIgnoreCase("reload")){try{core.config();combat.reload();sender.sendMessage(core.msg("reload.ok"));}catch(Exception e){sender.sendMessage(core.msg("reload.error",e.getMessage()));}return true;}
+  sender.sendMessage(core.msg("usage"));return true;
+ }
+ @EventHandler public void login(PlayerLoginEvent e){try{var v=Via.getAPI().getPlayerProtocolVersion(e.getPlayer().getUniqueId());if(v!=null&&!core.allowed(v.getName()))e.disallow(PlayerLoginEvent.Result.KICK_OTHER,core.msg("blocked"));}catch(Exception ex){getLogger().warning(core.msg("check.error",ex));}}
 }
