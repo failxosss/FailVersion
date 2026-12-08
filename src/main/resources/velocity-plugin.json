@@ -1,0 +1,1 @@
+{"id":"failversion","name":"FailVersion","version":"0.7.0","main":"cz.failversion.ProxyPlugin","dependencies":[{"id":"viaversion","optional":true},{"id":"viabackwards","optional":true},{"id":"viarewind","optional":true}]}

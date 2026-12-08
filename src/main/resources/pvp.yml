@@ -1,0 +1,5 @@
+# Classic combat emulation on Bukkit/Paper; not on Velocity.
+pvp:
+  legacy-combat: true
+  worlds:
+    - world_pvp
