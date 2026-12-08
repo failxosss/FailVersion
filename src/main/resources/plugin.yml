@@ -1,5 +1,5 @@
 name: FailVersion
-version: 0.7.0
+version: 0.7.1
 main: cz.failversion.PaperPlugin
 api-version: '1.21'
 softdepend: [ViaVersion, ViaBackwards, ViaRewind, OldCombatMechanics]

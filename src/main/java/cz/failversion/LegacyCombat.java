@@ -30,7 +30,7 @@ final class LegacyCombat implements Listener {
    var defaults=new YamlConfiguration();
    if(engine!=null){try(var in=engine.getResource("config.yml")){if(in==null)throw new IOException("Missing OCM config");defaults.load(new InputStreamReader(in,java.nio.charset.StandardCharsets.UTF_8));}}
    else {try(var jar=new java.util.jar.JarFile(target.toFile());var in=jar.getInputStream(jar.getJarEntry("config.yml"))){defaults.load(new InputStreamReader(in,java.nio.charset.StandardCharsets.UTF_8));}}
-   var cfg=new YamlConfiguration();if(Files.exists(config))cfg.load(config);else cfg=defaults;
+   var cfg=new YamlConfiguration();if(Files.exists(config))cfg.load(config.toFile());else cfg=defaults;
    var modes=defaults.getConfigurationSection("modesets");if(modes==null)throw new IOException("OCM release lacks modesets");
    Set<String> all=new LinkedHashSet<>(defaults.getStringList("always_enabled_modules"));all.addAll(defaults.getStringList("disabled_modules"));for(String mode:modes.getKeys(false))all.addAll(modes.getStringList(mode));
    Set<String> old=new LinkedHashSet<>(all);
